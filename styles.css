@@ -271,6 +271,14 @@ pre { max-width: 100%; margin: 10px 0; padding: 13px; overflow-x: auto; border-r
 .progress-stat { display: grid; gap: 2px; }
 .progress-stat strong { color: var(--blue); font-size: 1.4rem; }
 .progress-stat span { color: var(--muted); font-size: .81rem; }
+.sync-panel { display: grid; gap: 9px; margin: 18px 0; padding: 17px; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(140deg, #f4faff, #fff); }
+.sync-panel h3, .sync-panel p { margin: 0; }
+.sync-panel h3 { font-size: 1.05rem; }
+.sync-panel p { color: var(--muted); line-height: 1.55; }
+.sync-panel .sync-note { font-size: .84rem; }
+#sync-code { width: 100%; min-height: 48px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: #fff; font: inherit; font-size: 16px; }
+#sync-code:focus { border-color: var(--blue); outline: 3px solid rgb(16 112 164 / 14%); }
+#sync-status.is-error { color: #b42318; }
 .data-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 12px; }
 .data-actions button, .file-button { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; padding: 9px 13px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: white; font-weight: 700; cursor: pointer; }
 #import-progress-file { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

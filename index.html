@@ -163,6 +163,15 @@
       <div class="progress-summary" id="progress-summary"></div>
       <label class="search-label" for="user-notes">Мои заметки</label>
       <textarea id="user-notes" rows="6" placeholder="Запиши, что нужно повторить…"></textarea>
+      <section class="sync-panel" aria-labelledby="sync-title">
+        <h3 id="sync-title">Зашифрованная синхронизация</h3>
+        <p>Прогресс по-прежнему хранится на этом устройстве. Чтобы перенести его между устройствами, создай код или введи уже сохранённый. Данные перед отправкой шифруются в браузере.</p>
+        <label class="search-label" for="sync-code">Личный код синхронизации</label>
+        <input id="sync-code" type="text" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Создай новый или вставь сохранённый код">
+        <div class="data-actions"><button type="button" id="sync-create">Создать новый код</button><button type="button" id="sync-now">Синхронизировать</button></div>
+        <p class="sync-note">Сохрани код отдельно: он нужен для расшифровки на другом устройстве. Без него восстановить облачную копию не получится. Секрет Neon в приложение не добавляется.</p>
+        <p id="sync-status" role="status" aria-live="polite"></p>
+      </section>
       <div class="data-actions"><button type="button" id="export-progress">Экспортировать JSON</button><label class="file-button" for="import-progress-file">Импортировать JSON</label><input type="file" id="import-progress-file" accept="application/json,.json"></div>
       <p id="data-status" role="status"></p>
     </section>

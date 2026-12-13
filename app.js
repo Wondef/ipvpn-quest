@@ -5,6 +5,8 @@
   const TICKETS = window.APP_DATA_TICKETS || [];
   const INTERVIEW = window.APP_DATA_INTERVIEW || {};
   const STORAGE_KEY = 'ipvpn-quest-progress-v1';
+  const SYNC_CODE_KEY = 'ipvpn-quest-sync-code-v1';
+  const SYNC_ENDPOINT = 'https://br-winter-mud-bgvduvo7-sync.compute.c-9.eu-central-1.aws.neon.tech/';
   const defaults = {
     completedDays: [], selectedDay: 1, sessionRemainingMs: 40 * 60 * 1000, sessionTarget: null,
     totalSessionMs: 0, sessionStartedAt: null, streak: 0, lastCompletedDate: null,
@@ -42,6 +44,114 @@
 
   function saveState() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (error) { /* storage can be unavailable in private browsing */ }
+  }
+  function syncStatus(message, isError) {
+    const status = byId('sync-status');
+    if (!status) return;
+    status.textContent = message;
+    status.classList.toggle('is-error', Boolean(isError));
+  }
+  function bytesToBase64Url(bytes) {
+    let binary = '';
+    bytes.forEach(function (byte) { binary += String.fromCharCode(byte); });
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  }
+  function base64UrlToBytes(value) {
+    const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
+    const binary = atob(normalized + '='.repeat((4 - normalized.length % 4) % 4));
+    return Uint8Array.from(binary, function (char) { return char.charCodeAt(0); });
+  }
+  function syncRequest(body) {
+    return new Promise(function (resolve, reject) {
+      const request = new XMLHttpRequest();
+      request.open('POST', SYNC_ENDPOINT, true);
+      request.timeout = 20000;
+      request.setRequestHeader('Content-Type', 'application/json');
+      request.onload = function () {
+        let result = {};
+        try { result = JSON.parse(request.responseText || '{}'); } catch (error) { reject(new Error('Ответ сервера прочитать не удалось.')); return; }
+        if (request.status < 200 || request.status >= 300) { reject(new Error(result.error || 'Сервер не принял запрос.')); return; }
+        resolve(result);
+      };
+      request.onerror = function () { reject(new Error('Нет соединения с сервисом синхронизации.')); };
+      request.ontimeout = function () { reject(new Error('Сервис синхронизации не ответил вовремя.')); };
+      request.send(JSON.stringify(body));
+    });
+  }
+  function mergeSyncedState(remoteState) {
+    const localState = state;
+    const merged = Object.assign({}, defaults, remoteState || {}, localState);
+    merged.completedDays = Array.from(new Set([].concat(remoteState?.completedDays || [], localState.completedDays || []))).sort(function (a, b) { return a - b; });
+    ['starStories', 'technicalStats', 'ticketStats', 'languageStats'].forEach(function (key) {
+      merged[key] = Object.assign({}, (remoteState && remoteState[key]) || {}, localState[key] || {});
+    });
+    merged.notes = localState.notes || (remoteState && remoteState.notes) || '';
+    merged.totalSessionMs = Math.max(Number(localState.totalSessionMs) || 0, Number(remoteState && remoteState.totalSessionMs) || 0);
+    merged.streak = Math.max(Number(localState.streak) || 0, Number(remoteState && remoteState.streak) || 0);
+    const subnetLocal = localState.subnetStats || defaults.subnetStats;
+    const subnetRemote = (remoteState && remoteState.subnetStats) || defaults.subnetStats;
+    const bestTimes = [subnetLocal.bestMs, subnetRemote.bestMs].filter(function (value) { return Number.isFinite(value); });
+    merged.subnetStats = {
+      attempted: Math.max(Number(subnetLocal.attempted) || 0, Number(subnetRemote.attempted) || 0),
+      correct: Math.max(Number(subnetLocal.correct) || 0, Number(subnetRemote.correct) || 0),
+      bestMs: bestTimes.length ? Math.min.apply(Math, bestTimes) : null
+    };
+    const history = [].concat((remoteState && remoteState.examHistory) || [], localState.examHistory || []);
+    const uniqueHistory = new Map();
+    history.forEach(function (item) { uniqueHistory.set(JSON.stringify(item), item); });
+    merged.examHistory = Array.from(uniqueHistory.values()).slice(-40);
+    merged.lastExam = localState.lastExam || (remoteState && remoteState.lastExam) || null;
+    return merged;
+  }
+  async function synchronizeProgress(code) {
+    if (location.protocol !== 'https:' || !window.crypto || !crypto.subtle) {
+      syncStatus('Облачная синхронизация работает на защищённой HTTPS-странице. Локальное сохранение доступно везде.', true);
+      return;
+    }
+    if (!/^[A-Za-z0-9_-]{43}$/.test(code)) {
+      syncStatus('Код должен содержать 43 символа. Создай новый код или вставь код с другого устройства.', true);
+      return;
+    }
+    const syncButton = byId('sync-now');
+    const createButton = byId('sync-create');
+    syncButton.disabled = true; createButton.disabled = true;
+    syncStatus('Шифрую и объединяю прогресс…', false);
+    try {
+      const rawKey = base64UrlToBytes(code);
+      if (rawKey.length !== 32) throw new Error('Некорректный код синхронизации.');
+      const digest = await crypto.subtle.digest('SHA-256', rawKey);
+      const syncId = Array.from(new Uint8Array(digest)).map(function (byte) { return byte.toString(16).padStart(2, '0'); }).join('');
+      const key = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+      const response = await syncRequest({ operation: 'read', syncCode: code, syncId: syncId });
+      if (response.snapshot && response.snapshot.payload) {
+        const payload = response.snapshot.payload;
+        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: base64UrlToBytes(payload.iv) }, key, base64UrlToBytes(payload.ciphertext));
+        state = mergeSyncedState(JSON.parse(new TextDecoder().decode(plain)));
+        saveState();
+        initializeViews();
+      }
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, new TextEncoder().encode(JSON.stringify(state)));
+      await syncRequest({ operation: 'write', syncCode: code, syncId: syncId, payload: { iv: bytesToBase64Url(iv), ciphertext: bytesToBase64Url(new Uint8Array(encrypted)) } });
+      localStorage.setItem(SYNC_CODE_KEY, code);
+      byId('sync-code').value = code;
+      syncStatus('Готово. Прогресс объединён, зашифрован в браузере и сохранён на Neon.', false);
+    } catch (error) {
+      syncStatus(error && error.message ? error.message : 'Синхронизация не удалась. Локальная копия сохранена.', true);
+    } finally {
+      syncButton.disabled = false; createButton.disabled = false;
+    }
+  }
+  function createSyncCode() {
+    if (!window.crypto || !crypto.getRandomValues) {
+      syncStatus('Этот браузер не поддерживает защищённую генерацию кода. Открой страницу GitHub Pages в актуальном Safari или Chrome.', true);
+      return;
+    }
+    const random = crypto.getRandomValues(new Uint8Array(32));
+    const code = bytesToBase64Url(random);
+    byId('sync-code').value = code;
+    localStorage.setItem(SYNC_CODE_KEY, code);
+    synchronizeProgress(code);
   }
   function esc(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, function (char) {
@@ -629,6 +739,14 @@
       exam.answers[Number(button.dataset.examQuestion)] = Number(button.dataset.examChoice); renderExamQuestions();
     });
     byId('user-notes').addEventListener('input', function () { state.notes = byId('user-notes').value; saveState(); });
+    byId('sync-create').addEventListener('click', createSyncCode);
+    byId('sync-now').addEventListener('click', function () {
+      const code = byId('sync-code').value.trim();
+      if (code) synchronizeProgress(code);
+      else syncStatus('Введи код синхронизации или создай новый.', true);
+    });
+    const savedSyncCode = localStorage.getItem(SYNC_CODE_KEY);
+    if (savedSyncCode) byId('sync-code').value = savedSyncCode;
     byId('export-progress').addEventListener('click', exportProgress);
     byId('import-progress-file').addEventListener('change', function () { importProgress(byId('import-progress-file').files[0]); });
     document.addEventListener('visibilitychange', function () {
