@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = `ipvpn-quest-v3`;
+const CACHE_NAME = `ipvpn-quest-v4`;
 const APP_SHELL = [
   `./`,
   `./index.html`,
