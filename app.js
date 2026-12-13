@@ -6,6 +6,7 @@
   const INTERVIEW = window.APP_DATA_INTERVIEW || {};
   const STORAGE_KEY = 'ipvpn-quest-progress-v1';
   const SYNC_CODE_KEY = 'ipvpn-quest-sync-code-v1';
+  const SYNC_BASELINE_KEY = 'ipvpn-quest-sync-baseline-v1';
   const SYNC_ENDPOINT = 'https://br-winter-mud-bgvduvo7-sync.compute.c-9.eu-central-1.aws.neon.tech/';
   const defaults = {
     completedDays: [], selectedDay: 1, sessionRemainingMs: 40 * 60 * 1000, sessionTarget: null,
@@ -24,6 +25,13 @@
     }
   }
   let state = loadState();
+  let syncBaseline = null;
+  try { syncBaseline = JSON.parse(localStorage.getItem(SYNC_BASELINE_KEY) || 'null'); } catch (error) { syncBaseline = null; }
+  let syncInProgress = false;
+  let autoSyncTimer = null;
+  let lastSuccessfulSyncState = '';
+  let lastSuccessfulSyncAt = 0;
+  let syncQueued = false;
   let selectedTicket = null;
   let ticketStep = 1;
   let ticketCommandChoice = null;
@@ -44,6 +52,25 @@
 
   function saveState() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (error) { /* storage can be unavailable in private browsing */ }
+    scheduleAutomaticSync();
+  }
+  function scheduleAutomaticSync() {
+    if (!localStorage.getItem(SYNC_CODE_KEY)) return;
+    if (autoSyncTimer) return;
+    autoSyncTimer = setTimeout(function () {
+      autoSyncTimer = null;
+      const elapsed = Date.now() - lastSuccessfulSyncAt;
+      if (elapsed < 12000) {
+        autoSyncTimer = setTimeout(function () {
+          autoSyncTimer = null;
+          if (document.visibilityState === 'visible') synchronizeProgress(localStorage.getItem(SYNC_CODE_KEY), false);
+        }, 12000 - elapsed);
+      } else if (document.visibilityState === 'visible') synchronizeProgress(localStorage.getItem(SYNC_CODE_KEY), false);
+    }, 1800);
+  }
+  function syncSnapshot() {
+    const snapshot = Object.assign({}, state, { sessionRemainingMs: defaults.sessionRemainingMs, sessionTarget: null, sessionStartedAt: null });
+    return JSON.stringify(snapshot);
   }
   function syncStatus(message, isError) {
     const status = byId('sync-status');
@@ -78,14 +105,26 @@
       request.send(JSON.stringify(body));
     });
   }
-  function mergeSyncedState(remoteState) {
+  function mergeSyncedState(remoteState, baseline) {
     const localState = state;
-    const merged = Object.assign({}, defaults, remoteState || {}, localState);
+    const remote = remoteState || {};
+    const base = baseline || {};
+    const merged = Object.assign({}, defaults, remote, localState);
+    Object.keys(defaults).forEach(function (key) {
+      if (key === 'notes' || key === 'starStories' || key === 'technicalStats' || key === 'ticketStats' || key === 'languageStats' || key === 'completedDays' || key === 'totalSessionMs' || key === 'streak' || key === 'subnetStats' || key === 'examHistory' || key === 'lastExam' || key === 'sessionRemainingMs' || key === 'sessionTarget' || key === 'sessionStartedAt') return;
+      if (JSON.stringify(localState[key]) === JSON.stringify(base[key])) merged[key] = remote[key] === undefined ? defaults[key] : remote[key];
+    });
     merged.completedDays = Array.from(new Set([].concat(remoteState?.completedDays || [], localState.completedDays || []))).sort(function (a, b) { return a - b; });
     ['starStories', 'technicalStats', 'ticketStats', 'languageStats'].forEach(function (key) {
-      merged[key] = Object.assign({}, (remoteState && remoteState[key]) || {}, localState[key] || {});
+      const localMap = localState[key] || {};
+      const remoteMap = (remoteState && remoteState[key]) || {};
+      const baselineMap = base[key] || {};
+      merged[key] = Object.assign({}, remoteMap, localMap);
+      Object.keys(remoteMap).forEach(function (itemKey) {
+        if (JSON.stringify(localMap[itemKey]) === JSON.stringify(baselineMap[itemKey])) merged[key][itemKey] = remoteMap[itemKey];
+      });
     });
-    merged.notes = localState.notes || (remoteState && remoteState.notes) || '';
+    merged.notes = localState.notes !== base.notes ? localState.notes : (remote.notes || '');
     merged.totalSessionMs = Math.max(Number(localState.totalSessionMs) || 0, Number(remoteState && remoteState.totalSessionMs) || 0);
     merged.streak = Math.max(Number(localState.streak) || 0, Number(remoteState && remoteState.streak) || 0);
     const subnetLocal = localState.subnetStats || defaults.subnetStats;
@@ -100,10 +139,11 @@
     const uniqueHistory = new Map();
     history.forEach(function (item) { uniqueHistory.set(JSON.stringify(item), item); });
     merged.examHistory = Array.from(uniqueHistory.values()).slice(-40);
-    merged.lastExam = localState.lastExam || (remoteState && remoteState.lastExam) || null;
+    merged.lastExam = JSON.stringify(localState.lastExam) !== JSON.stringify(base.lastExam) ? localState.lastExam : (remote.lastExam || null);
     return merged;
   }
-  async function synchronizeProgress(code) {
+  async function synchronizeProgress(code, force) {
+    if (!code) return;
     if (location.protocol !== 'https:' || !window.crypto || !crypto.subtle) {
       syncStatus('Облачная синхронизация работает на защищённой HTTPS-странице. Локальное сохранение доступно везде.', true);
       return;
@@ -114,6 +154,10 @@
     }
     const syncButton = byId('sync-now');
     const createButton = byId('sync-create');
+    if (syncInProgress) { syncQueued = true; return; }
+    const localSnapshot = syncSnapshot();
+    if (!force && localSnapshot === lastSuccessfulSyncState) return;
+    syncInProgress = true;
     syncButton.disabled = true; createButton.disabled = true;
     syncStatus('Шифрую и объединяю прогресс…', false);
     try {
@@ -123,23 +167,35 @@
       const syncId = Array.from(new Uint8Array(digest)).map(function (byte) { return byte.toString(16).padStart(2, '0'); }).join('');
       const key = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
       const response = await syncRequest({ operation: 'read', syncCode: code, syncId: syncId });
+      let remotePlain = '';
       if (response.snapshot && response.snapshot.payload) {
         const payload = response.snapshot.payload;
         const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: base64UrlToBytes(payload.iv) }, key, base64UrlToBytes(payload.ciphertext));
-        state = mergeSyncedState(JSON.parse(new TextDecoder().decode(plain)));
+        const remoteState = JSON.parse(new TextDecoder().decode(plain));
+        remotePlain = JSON.stringify(remoteState);
+        state = mergeSyncedState(remoteState, syncBaseline);
         saveState();
         initializeViews();
       }
-      const iv = crypto.getRandomValues(new Uint8Array(12));
-      const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, new TextEncoder().encode(JSON.stringify(state)));
-      await syncRequest({ operation: 'write', syncCode: code, syncId: syncId, payload: { iv: bytesToBase64Url(iv), ciphertext: bytesToBase64Url(new Uint8Array(encrypted)) } });
+      const mergedSnapshot = syncSnapshot();
+      if (mergedSnapshot !== remotePlain) {
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, new TextEncoder().encode(mergedSnapshot));
+        await syncRequest({ operation: 'write', syncCode: code, syncId: syncId, payload: { iv: bytesToBase64Url(iv), ciphertext: bytesToBase64Url(new Uint8Array(encrypted)) } });
+      }
       localStorage.setItem(SYNC_CODE_KEY, code);
+      syncBaseline = JSON.parse(mergedSnapshot);
+      localStorage.setItem(SYNC_BASELINE_KEY, mergedSnapshot);
+      lastSuccessfulSyncState = mergedSnapshot;
+      lastSuccessfulSyncAt = Date.now();
       byId('sync-code').value = code;
-      syncStatus('Готово. Прогресс объединён, зашифрован в браузере и сохранён на Neon.', false);
+      syncStatus('Автосинхронизация включена. Последнее сохранение — только что.', false);
     } catch (error) {
       syncStatus(error && error.message ? error.message : 'Синхронизация не удалась. Локальная копия сохранена.', true);
     } finally {
+      syncInProgress = false;
       syncButton.disabled = false; createButton.disabled = false;
+      if (syncQueued) { syncQueued = false; scheduleAutomaticSync(); }
     }
   }
   function createSyncCode() {
@@ -151,7 +207,7 @@
     const code = bytesToBase64Url(random);
     byId('sync-code').value = code;
     localStorage.setItem(SYNC_CODE_KEY, code);
-    synchronizeProgress(code);
+    synchronizeProgress(code, true);
   }
   function esc(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, function (char) {
@@ -742,7 +798,7 @@
     byId('sync-create').addEventListener('click', createSyncCode);
     byId('sync-now').addEventListener('click', function () {
       const code = byId('sync-code').value.trim();
-      if (code) synchronizeProgress(code);
+      if (code) synchronizeProgress(code, true);
       else syncStatus('Введи код синхронизации или создай новый.', true);
     });
     const savedSyncCode = localStorage.getItem(SYNC_CODE_KEY);
@@ -754,12 +810,19 @@
       if (examTarget) tickExam();
       if (stressTarget) tickStress();
       if (subnetStartedAt) renderSubnetClock();
+      if (document.visibilityState === 'visible') synchronizeProgress(localStorage.getItem(SYNC_CODE_KEY), true);
     });
+    window.addEventListener('online', function () { synchronizeProgress(localStorage.getItem(SYNC_CODE_KEY), true); });
+    setInterval(function () {
+      if (document.visibilityState === 'visible') synchronizeProgress(localStorage.getItem(SYNC_CODE_KEY), true);
+    }, 20000);
   }
 
   bindEvents();
   initializeViews();
   updateSessionDisplay();
+  const initialSyncCode = localStorage.getItem(SYNC_CODE_KEY);
+  if (initialSyncCode) setTimeout(function () { synchronizeProgress(initialSyncCode, true); }, 300);
   setInterval(function () {
     if (state.sessionTarget) {
       const remaining = Math.max(0, state.sessionTarget - Date.now());
