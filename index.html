@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10243a">
+  <meta name="description" content="Офлайн-тренажёр для подготовки к собеседованию L1/L2 Business Support IPVPN за 14 дней.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>IPVPN Quest — подготовка к собеседованию</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Перейти к содержанию</a>
+  <header class="app-header" id="app-header">
+    <div class="brand">
+      <p class="eyebrow">14 дней · 40 минут в день</p>
+      <h1>IPVPN Quest</h1>
+      <p class="header-subtitle">Подготовка L1/L2 Business Support</p>
+    </div>
+    <section class="session-panel" aria-label="Текущая учебная сессия">
+      <div class="session-clock" role="timer" aria-live="off" aria-label="Осталось времени">
+        <span id="session-timer">40:00</span>
+      </div>
+      <div class="session-controls">
+        <button type="button" id="session-start">Старт</button>
+        <button type="button" id="session-pause" disabled>Пауза</button>
+        <button type="button" id="session-reset">Сброс</button>
+      </div>
+      <div class="session-stats">
+        <span>Серия: <strong id="streak-count">0 дней</strong></span>
+        <span>Всего: <strong id="total-time">0 мин</strong></span>
+      </div>
+    </section>
+  </header>
+
+  <main id="main-content">
+    <section class="view is-active" id="view-home" data-view="home" aria-labelledby="home-title">
+      <div class="welcome-card">
+        <div>
+          <p class="eyebrow">Твой план подготовки</p>
+          <h2 id="home-title">Готов к сегодняшней миссии?</h2>
+          <p>Короткие ежедневные блоки: subnetting, иврит, английский и практика поддержки.</p>
+        </div>
+        <div class="today-progress" aria-label="Прогресс программы">
+          <span id="program-day">День 1 из 14</span>
+          <progress id="program-progress" max="14" value="0">0 из 14</progress>
+        </div>
+      </div>
+      <div class="daily-routine" aria-labelledby="routine-title">
+        <h3 id="routine-title">Структура каждой сессии · 40 минут</h3>
+        <ol>
+          <li><span class="routine-time">5 мин</span><span>Разминка Subnetting</span></li>
+          <li><span class="routine-time">5 мин</span><span>Иврит вслух</span></li>
+          <li><span class="routine-time">5 мин</span><span>Технический английский и STAR</span></li>
+          <li><span class="routine-time">25 мин</span><span>Тема дня и практика</span></li>
+        </ol>
+      </div>
+      <div class="section-heading">
+        <div><p class="eyebrow">14-дневная программа</p><h3>Выбери день</h3></div>
+        <span id="plan-completion-label">0 / 14 завершено</span>
+      </div>
+      <div id="plan-days" class="plan-days" aria-live="polite"></div>
+      <section class="day-detail" id="day-detail" aria-live="polite" aria-labelledby="day-detail-title">
+        <h3 id="day-detail-title">План дня</h3>
+        <div id="day-detail-content"><p>Выбери день программы, чтобы увидеть тему и задания.</p></div>
+        <button type="button" id="complete-day" disabled>Отметить день завершённым</button>
+      </section>
+    </section>
+
+    <section class="view" id="view-subnet" data-view="subnet" aria-labelledby="subnet-title" hidden>
+      <div class="section-heading"><div><p class="eyebrow">Режим тренировки</p><h2 id="subnet-title">Subnetting &amp; VLSM Sprint</h2></div></div>
+      <div class="mode-tabs" role="tablist" aria-label="Режим subnetting">
+        <button type="button" role="tab" id="tab-classic" aria-controls="panel-classic" aria-selected="true" data-subnet-mode="classic">Классический</button>
+        <button type="button" role="tab" id="tab-vlsm" aria-controls="panel-vlsm" aria-selected="false" data-subnet-mode="vlsm">VLSM</button>
+      </div>
+      <div class="subnet-panel" id="panel-classic" role="tabpanel" aria-labelledby="tab-classic">
+        <p>Рассчитай Network ID, Broadcast, диапазон хостов и число доступных адресов.</p>
+        <div class="subnet-controls">
+          <label for="subnet-prefix">Диапазон маски</label>
+          <select id="subnet-prefix"><option value="24">/24–/30</option><option value="16">/16–/23</option></select>
+          <button type="button" id="subnet-new">Новая задача</button>
+        </div>
+      </div>
+      <div class="subnet-panel" id="panel-vlsm" role="tabpanel" aria-labelledby="tab-vlsm" hidden>
+        <p>Подбери размер сети и шаг подсети под требование к адресам.</p>
+        <div class="subnet-controls"><button type="button" id="vlsm-new">Новая задача VLSM</button></div>
+      </div>
+      <div class="challenge-card" id="subnet-challenge" aria-live="polite">
+        <p class="eyebrow">Задача</p><p id="subnet-prompt">Нажми «Новая задача», чтобы начать.</p>
+        <div class="subnet-answer-grid" id="subnet-answer-fields"></div>
+        <div class="challenge-actions"><button type="button" id="subnet-check">Проверить</button><button type="button" id="subnet-explain">Показать разбор</button></div>
+        <p id="subnet-feedback" role="status" aria-live="polite"></p><div id="subnet-explanation" aria-live="polite"></div>
+        <p class="stopwatch" aria-label="Время решения">Время: <strong id="subnet-stopwatch">00:00</strong> <span>ориентир — 45 сек</span></p>
+      </div>
+    </section>
+
+    <section class="view" id="view-reference" data-view="reference" aria-labelledby="reference-title" hidden>
+      <div class="section-heading"><div><p class="eyebrow">База знаний</p><h2 id="reference-title">Справочник инженера</h2></div></div>
+      <label class="search-label" for="reference-search">Поиск по справочнику</label>
+      <input type="search" id="reference-search" placeholder="Например: DNS, VLAN, MTU" autocomplete="off">
+      <div class="reference-filters" id="reference-filters" role="group" aria-label="Разделы справочника"></div>
+      <div id="reference-content" class="reference-content" aria-live="polite"></div>
+      <section class="topology-card" aria-labelledby="topology-title">
+        <h3 id="topology-title">Схема IPVPN и зоны ответственности</h3>
+        <div class="topology-diagram" role="img" aria-label="Филиал А соединён через CE, PE и MPLS Core с филиалом Б">
+          <span>Филиал А</span><span aria-hidden="true">→</span><span dir="ltr">CE</span><span aria-hidden="true">→</span><span dir="ltr">PE / VRF</span><span aria-hidden="true">→</span><span dir="ltr">MPLS Core</span><span aria-hidden="true">→</span><span dir="ltr">PE / VRF</span><span aria-hidden="true">→</span><span dir="ltr">CE</span><span aria-hidden="true">→</span><span>Филиал Б</span>
+        </div>
+        <div class="responsibility-notes"><p><strong>Провайдер:</strong> доступ и транспортная сеть в пределах согласованного сервиса.</p><p><strong>Интегратор клиента:</strong> локальная сеть, настройки оборудования и маршруты на стороне клиента.</p></div>
+      </section>
+    </section>
+
+    <section class="view" id="view-tickets" data-view="tickets" aria-labelledby="tickets-title" hidden>
+      <div class="section-heading"><div><p class="eyebrow">Практика общения и диагностики</p><h2 id="tickets-title">Симулятор бизнес-тикетов</h2></div><span id="ticket-counter">0 / 8</span></div>
+      <div id="ticket-list" class="ticket-list"></div>
+      <article class="ticket-workspace" id="ticket-workspace" aria-live="polite">
+        <div id="ticket-content"><p>Выбери тикет, чтобы начать разбор.</p></div>
+      </article>
+      <p class="industry-note">Описанные шаги отражают стандартные отраслевые процессы поддержки телеком-провайдера и не являются внутренним регламентом конкретной компании.</p>
+    </section>
+
+    <section class="view" id="view-language" data-view="language" aria-labelledby="language-title" hidden>
+      <div class="section-heading"><div><p class="eyebrow">Речь и понимание документации</p><h2 id="language-title">Языковая практика</h2></div></div>
+      <div class="mode-tabs" role="tablist" aria-label="Языковая практика">
+        <button type="button" role="tab" id="tab-hebrew" aria-controls="panel-hebrew" aria-selected="true" data-language-mode="hebrew">Иврит вслух</button>
+        <button type="button" role="tab" id="tab-english" aria-controls="panel-english" aria-selected="false" data-language-mode="english">Технический английский</button>
+        <button type="button" role="tab" id="tab-glossary" aria-controls="panel-glossary" aria-selected="false" data-language-mode="glossary">Словарь</button>
+      </div>
+      <div id="panel-hebrew" role="tabpanel" aria-labelledby="tab-hebrew"><div id="hebrew-practice"></div><p class="language-disclaimer">Ивритские формулировки учебные: перед рабочим использованием сверяй их с носителем языка. Для дополнительной практики полезно параллельно читать статьи Таля Бен-Шошана на иврите.</p></div>
+      <div id="panel-english" role="tabpanel" aria-labelledby="tab-english" hidden><div id="english-cards"></div></div>
+      <div id="panel-glossary" role="tabpanel" aria-labelledby="tab-glossary" hidden><label class="search-label" for="glossary-search">Поиск по словарю</label><input type="search" id="glossary-search" placeholder="Русский, иврит или English" autocomplete="off"><div id="glossary-content"></div></div>
+    </section>
+
+    <section class="view" id="view-interview" data-view="interview" aria-labelledby="interview-title" hidden>
+      <div class="section-heading"><div><p class="eyebrow">Вопросы и личные истории</p><h2 id="interview-title">Банк интервью</h2></div></div>
+      <div class="mode-tabs" role="tablist" aria-label="Раздел интервью">
+        <button type="button" role="tab" id="tab-star" aria-controls="panel-star" aria-selected="true" data-interview-mode="star">STAR-истории</button>
+        <button type="button" role="tab" id="tab-technical" aria-controls="panel-technical" aria-selected="false" data-interview-mode="technical">Технические вопросы</button>
+        <button type="button" role="tab" id="tab-stress" aria-controls="panel-stress" aria-selected="false" data-interview-mode="stress">Стресс-звонок</button>
+      </div>
+      <div id="panel-star" role="tabpanel" aria-labelledby="tab-star"><div id="star-question-list"></div></div>
+      <div id="panel-technical" role="tabpanel" aria-labelledby="tab-technical" hidden>
+        <div class="question-filters"><button type="button" id="filter-all-questions" aria-pressed="true">Все вопросы</button><button type="button" id="filter-weak-questions" aria-pressed="false">Повторить «Не знал» <span id="weak-question-count">0</span></button></div>
+        <div id="technical-question-list"></div>
+      </div>
+      <div id="panel-stress" role="tabpanel" aria-labelledby="tab-stress" hidden>
+        <div class="stress-card"><p class="eyebrow">90 секунд на ответ</p><p class="stress-clock" role="timer" aria-live="off" id="stress-timer">01:30</p><div id="stress-prompt"></div><div class="stress-controls"><button type="button" id="stress-start">Начать звонок</button><button type="button" id="stress-next">Следующая реплика</button><button type="button" id="stress-answer">Показать структуру ответа</button></div><div id="stress-answer-content"></div></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-exam" data-view="exam" aria-labelledby="exam-title" hidden>
+      <div class="section-heading"><div><p class="eyebrow">День 14 · итоговая проверка</p><h2 id="exam-title">Финальный экзамен</h2></div></div>
+      <div class="exam-intro"><p>15 заданий · 25 минут · проходной результат — 12 из 15 (80%).</p><p>В экзамен входят subnetting/VLSM, техника, английский, мини-тикеты и стресс-сценарии.</p></div>
+      <div class="exam-status"><span role="timer" id="exam-timer">25:00</span><span id="exam-question-count">Экзамен не начат</span></div>
+      <div class="exam-controls"><button type="button" id="exam-start">Начать экзамен</button><button type="button" id="exam-submit" disabled>Завершить и проверить</button></div>
+      <div id="exam-questions"></div>
+      <div id="exam-results" aria-live="polite"></div>
+    </section>
+
+    <section class="view" id="view-progress" data-view="progress" aria-labelledby="progress-title" hidden>
+      <div class="section-heading"><div><p class="eyebrow">Твои данные хранятся на устройстве</p><h2 id="progress-title">Прогресс и заметки</h2></div></div>
+      <div class="progress-summary" id="progress-summary"></div>
+      <label class="search-label" for="user-notes">Мои заметки</label>
+      <textarea id="user-notes" rows="6" placeholder="Запиши, что нужно повторить…"></textarea>
+      <div class="data-actions"><button type="button" id="export-progress">Экспортировать JSON</button><label class="file-button" for="import-progress-file">Импортировать JSON</label><input type="file" id="import-progress-file" accept="application/json,.json"></div>
+      <p id="data-status" role="status"></p>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Основная навигация">
+    <button type="button" class="nav-item is-current" data-target="home" aria-current="page"><span aria-hidden="true">⌂</span><span>План</span></button>
+    <button type="button" class="nav-item" data-target="subnet"><span aria-hidden="true">⌗</span><span>Subnetting</span></button>
+    <button type="button" class="nav-item" data-target="reference"><span aria-hidden="true">▤</span><span>Справочник</span></button>
+    <button type="button" class="nav-item" data-target="tickets"><span aria-hidden="true">▣</span><span>Тикеты</span></button>
+    <button type="button" class="nav-item" data-target="language"><span aria-hidden="true">א</span><span>Языки</span></button>
+    <button type="button" class="nav-item" data-target="interview"><span aria-hidden="true">?</span><span>Интервью</span></button>
+    <button type="button" class="nav-item" data-target="exam"><span aria-hidden="true">✓</span><span>Экзамен</span></button>
+    <button type="button" class="nav-item" data-target="progress"><span aria-hidden="true">▥</span><span>Прогресс</span></button>
+  </nav>
+
+  <script src="./data-plan.js"></script>
+  <script src="./data-tickets.js"></script>
+  <script src="./data-interview.js"></script>
+  <script src="./app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js').catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>

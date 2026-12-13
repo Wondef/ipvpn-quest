@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "IPVPN Quest — подготовка к собеседованию",
+  "short_name": "IPVPN Quest",
+  "description": "Офлайн-тренажёр на 14 дней для подготовки к собеседованию L1/L2 Business Support IPVPN.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f3f7fa",
+  "theme_color": "#10243a",
+  "categories": ["education", "productivity"]
+}
