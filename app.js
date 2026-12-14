@@ -369,8 +369,8 @@
       const network = `192.168.10.${baseOctet}`;
       const detail = subnetDetails(network, newPrefix);
       subnetTask = { mode: 'vlsm', hosts: hosts, network: network, prefix: newPrefix, step: block, detail: detail, start: Date.now() };
-      setText('subnet-prompt', `Для сети 192.168.10.0/24 выдели подсеть минимум на ${hosts} хостов. Выбери префикс и шаг, затем укажи диапазон для ${network}/${newPrefix}.`);
-      byId('subnet-answer-fields').innerHTML = `<label>Новый префикс<input id="answer-prefix" inputmode="numeric" placeholder="например, 27"></label><label>Шаг подсети<input id="answer-step" inputmode="numeric" placeholder="число адресов в блоке"></label><label>Network ID<input id="answer-network" autocapitalize="off" placeholder="введи адрес сети"></label><label>Broadcast<input id="answer-broadcast" autocapitalize="off" placeholder="введи broadcast"></label><label>First Host<input id="answer-first" autocapitalize="off" placeholder="первый адрес узла"></label><label>Last Host<input id="answer-last" autocapitalize="off" placeholder="последний адрес узла"></label>`;
+      setText('subnet-prompt', `Для сети 192.168.10.0/24 выдели подсеть минимум на ${hosts} хостов. Выбери префикс и шаг, затем укажи диапазон для ${network}/${newPrefix}. В IP-ответах вводи только последний октет.`);
+      byId('subnet-answer-fields').innerHTML = `<label>Новый префикс<input id="answer-prefix" inputmode="numeric" placeholder="например, 27"></label><label>Шаг подсети<input id="answer-step" inputmode="numeric" placeholder="число адресов в блоке"></label><label>Network ID — последний октет<input id="answer-network" inputmode="numeric" maxlength="3" placeholder="например, 0"></label><label>Broadcast — последний октет<input id="answer-broadcast" inputmode="numeric" maxlength="3" placeholder="например, 255"></label><label>First Host — последний октет<input id="answer-first" inputmode="numeric" maxlength="3" placeholder="например, 1"></label><label>Last Host — последний октет<input id="answer-last" inputmode="numeric" maxlength="3" placeholder="например, 254"></label>`;
       subnetTask.hosts = hosts; subnetTask.requestedPrefix = neededPrefix; subnetTask.requestedStep = Math.pow(2, 32 - neededPrefix); subnetTask.detail = subnetDetails(network, newPrefix);
     } else {
       const prefixRange = Number(byId('subnet-prefix')?.value || 24);
@@ -378,8 +378,8 @@
       const ip = `10.${randomInt(0, 255)}.${randomInt(0, 255)}.${randomInt(1, 254)}`;
       const detail = subnetDetails(ip, prefix);
       subnetTask = { mode: 'classic', ip: ip, prefix: prefix, detail: detail, start: Date.now() };
-      setText('subnet-prompt', `Для ${ip}/${prefix} рассчитай Network ID, Broadcast, First Host, Last Host и число доступных хостов.`);
-      byId('subnet-answer-fields').innerHTML = `<label>Network ID<input id="answer-network" autocapitalize="off" placeholder="введи адрес сети"></label><label>Broadcast<input id="answer-broadcast" autocapitalize="off" placeholder="введи broadcast"></label><label>First Host<input id="answer-first" autocapitalize="off" placeholder="первый адрес узла"></label><label>Last Host<input id="answer-last" autocapitalize="off" placeholder="последний адрес узла"></label><label>Количество хостов<input id="answer-hosts" inputmode="numeric" placeholder="число доступных узлов"></label>`;
+      setText('subnet-prompt', `Для ${ip}/${prefix} рассчитай Network ID, Broadcast, First Host, Last Host и число доступных хостов. В IP-ответах вводи только последний октет.`);
+      byId('subnet-answer-fields').innerHTML = `<label>Network ID — последний октет<input id="answer-network" inputmode="numeric" maxlength="3" placeholder="например, 0"></label><label>Broadcast — последний октет<input id="answer-broadcast" inputmode="numeric" maxlength="3" placeholder="например, 255"></label><label>First Host — последний октет<input id="answer-first" inputmode="numeric" maxlength="3" placeholder="например, 1"></label><label>Last Host — последний октет<input id="answer-last" inputmode="numeric" maxlength="3" placeholder="например, 254"></label><label>Количество хостов<input id="answer-hosts" inputmode="numeric" placeholder="число доступных узлов"></label>`;
     }
     setText('subnet-feedback', ''); byId('subnet-explanation').innerHTML = '';
     if (subnetTimerHandle) clearInterval(subnetTimerHandle);
@@ -408,11 +408,16 @@
   function checkSubnet() {
     if (!subnetTask) { makeSubnetTask('classic'); return; }
     const value = function (id) { return (byId(id)?.value || '').trim(); };
+    const addressMatches = function (id, expected) {
+      const answer = value(id);
+      const octet = expected.split('.').pop();
+      return answer === octet || answer === expected;
+    };
     let correct;
     if (subnetTask.mode === 'vlsm') {
-      correct = Number(value('answer-prefix')) === subnetTask.requestedPrefix && Number(value('answer-step')) === subnetTask.requestedStep && value('answer-network') === subnetTask.detail.network && value('answer-broadcast') === subnetTask.detail.broadcast && value('answer-first') === subnetTask.detail.first && value('answer-last') === subnetTask.detail.last;
+      correct = Number(value('answer-prefix')) === subnetTask.requestedPrefix && Number(value('answer-step')) === subnetTask.requestedStep && addressMatches('answer-network', subnetTask.detail.network) && addressMatches('answer-broadcast', subnetTask.detail.broadcast) && addressMatches('answer-first', subnetTask.detail.first) && addressMatches('answer-last', subnetTask.detail.last);
     } else {
-      correct = value('answer-network') === subnetTask.detail.network && value('answer-broadcast') === subnetTask.detail.broadcast && value('answer-first') === subnetTask.detail.first && value('answer-last') === subnetTask.detail.last && Number(value('answer-hosts')) === subnetTask.detail.hosts;
+      correct = addressMatches('answer-network', subnetTask.detail.network) && addressMatches('answer-broadcast', subnetTask.detail.broadcast) && addressMatches('answer-first', subnetTask.detail.first) && addressMatches('answer-last', subnetTask.detail.last) && Number(value('answer-hosts')) === subnetTask.detail.hosts;
     }
     const elapsed = Date.now() - subnetTask.start;
     state.subnetStats.attempted += 1;
