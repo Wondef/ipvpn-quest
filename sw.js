@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = `ipvpn-quest-v6`;
+const CACHE_NAME = `ipvpn-quest-v7`;
 const APP_SHELL = [
   `./`,
   `./index.html`,
@@ -8,7 +8,7 @@ const APP_SHELL = [
   `./data-plan.js`,
   `./data-tickets.js`,
   `./data-interview.js`,
-  `./app.js?v=octet-2`,
+  `./app.js?v=octet-3`,
   `./manifest.json`
 ];
 

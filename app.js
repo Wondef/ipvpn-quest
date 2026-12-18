@@ -357,6 +357,20 @@
   function sampleUnique(items, count) {
     return items.map(function (item) { return item; }).sort(function () { return Math.random() - 0.5; }).slice(0, count);
   }
+  function answerOctetIndex(prefix) { return prefix < 24 ? 2 : 3; }
+  function highlightOctet(address, index) {
+    return address.split('.').map(function (octet, position) {
+      return position === index ? `<mark>${octet}</mark>` : octet;
+    }).join('.');
+  }
+  function subnetAddressFields(octetIndex) {
+    const fields = [['Network ID', 'answer-network'], ['Broadcast', 'answer-broadcast'], ['First Host', 'answer-first'], ['Last Host', 'answer-last']];
+    const examples = ['0', '255', '1', '254'];
+    return fields.map(function (field, index) {
+      const placeholder = octetIndex === 3 ? `например, ${examples[index]}` : '3-й октет (0–255)';
+      return `<label>${field[0]} — ${octetIndex + 1}-й октет<input id="${field[1]}" inputmode="numeric" maxlength="3" placeholder="${placeholder}"></label>`;
+    }).join('');
+  }
   function makeSubnetTask(mode) {
     subnetTask = { mode: mode, start: Date.now() };
     subnetStartedAt = Date.now();
@@ -369,8 +383,8 @@
       const network = `192.168.10.${baseOctet}`;
       const detail = subnetDetails(network, newPrefix);
       subnetTask = { mode: 'vlsm', hosts: hosts, network: network, prefix: newPrefix, step: block, detail: detail, start: Date.now() };
-      setText('subnet-prompt', `Для сети 192.168.10.0/24 выдели подсеть минимум на ${hosts} хостов. Выбери префикс и шаг, затем укажи диапазон для ${network}/${newPrefix}. В IP-ответах вводи только последний октет.`);
-      byId('subnet-answer-fields').innerHTML = `<label>Новый префикс<input id="answer-prefix" inputmode="numeric" placeholder="например, 27"></label><label>Шаг подсети<input id="answer-step" inputmode="numeric" placeholder="число адресов в блоке"></label><label>Network ID — последний октет<input id="answer-network" inputmode="numeric" maxlength="3" placeholder="например, 0"></label><label>Broadcast — последний октет<input id="answer-broadcast" inputmode="numeric" maxlength="3" placeholder="например, 255"></label><label>First Host — последний октет<input id="answer-first" inputmode="numeric" maxlength="3" placeholder="например, 1"></label><label>Last Host — последний октет<input id="answer-last" inputmode="numeric" maxlength="3" placeholder="например, 254"></label>`;
+      setText('subnet-prompt', `Для сети 192.168.10.0/24 выдели подсеть минимум на ${hosts} хостов. Выбери префикс и шаг, затем укажи диапазон для ${network}/${newPrefix}. В IP-ответах вводи 4-й октет.`);
+      byId('subnet-answer-fields').innerHTML = `<label>Новый префикс<input id="answer-prefix" inputmode="numeric" placeholder="например, 27"></label><label>Шаг подсети<input id="answer-step" inputmode="numeric" placeholder="число адресов в блоке"></label>${subnetAddressFields(3)}`;
       subnetTask.hosts = hosts; subnetTask.requestedPrefix = neededPrefix; subnetTask.requestedStep = Math.pow(2, 32 - neededPrefix); subnetTask.detail = subnetDetails(network, newPrefix);
     } else {
       const prefixRange = Number(byId('subnet-prefix')?.value || 24);
@@ -378,8 +392,9 @@
       const ip = `10.${randomInt(0, 255)}.${randomInt(0, 255)}.${randomInt(1, 254)}`;
       const detail = subnetDetails(ip, prefix);
       subnetTask = { mode: 'classic', ip: ip, prefix: prefix, detail: detail, start: Date.now() };
-      setText('subnet-prompt', `Для ${ip}/${prefix} рассчитай Network ID, Broadcast, First Host, Last Host и число доступных хостов. В IP-ответах вводи только последний октет.`);
-      byId('subnet-answer-fields').innerHTML = `<label>Network ID — последний октет<input id="answer-network" inputmode="numeric" maxlength="3" placeholder="например, 0"></label><label>Broadcast — последний октет<input id="answer-broadcast" inputmode="numeric" maxlength="3" placeholder="например, 255"></label><label>First Host — последний октет<input id="answer-first" inputmode="numeric" maxlength="3" placeholder="например, 1"></label><label>Last Host — последний октет<input id="answer-last" inputmode="numeric" maxlength="3" placeholder="например, 254"></label><label>Количество хостов<input id="answer-hosts" inputmode="numeric" placeholder="число доступных узлов"></label>`;
+      const octetIndex = answerOctetIndex(prefix);
+      setText('subnet-prompt', `Для ${ip}/${prefix} рассчитай Network ID, Broadcast, First Host, Last Host и число доступных хостов. В IP-ответах вводи ${octetIndex + 1}-й октет.`);
+      byId('subnet-answer-fields').innerHTML = `${subnetAddressFields(octetIndex)}<label>Количество хостов<input id="answer-hosts" inputmode="numeric" placeholder="число доступных узлов"></label>`;
     }
     setText('subnet-feedback', ''); byId('subnet-explanation').innerHTML = '';
     if (subnetTimerHandle) clearInterval(subnetTimerHandle);
@@ -402,22 +417,23 @@
     const inputOctets = inputIp.split('.').map(Number);
     const blockStart = Math.floor(inputOctets[significant] / step) * step;
     const container = byId('subnet-explanation');
-    container.innerHTML = `<div class="explanation-card"><h3>Разбор по шагам</h3><ol><li>Префикс <code>/${result.prefix}</code> соответствует маске <code dir="ltr">${mask}</code>.</li><li>В значимом октете <code>${significant + 1}</code> шаг равен <code>256 − ${octets[significant]} = ${step}</code>.</li><li>В адресе <code dir="ltr">${inputIp}</code> значение этого октета равно ${inputOctets[significant]}; расчёт границы: <code>floor(${inputOctets[significant]} ÷ ${step}) × ${step} = ${blockStart}</code>. Значит Network ID — <code dir="ltr">${result.network}</code>.</li><li>Размер блока — <code>${Math.pow(2, 32 - result.prefix)}</code> адресов. Последний адрес блока — <code dir="ltr">${result.broadcast}</code>; для обычных подсетей это broadcast.</li><li>Диапазон узлов: <code dir="ltr">${result.first}</code>–<code dir="ltr">${result.last}</code>, доступно адресов узлов: <strong>${result.hosts}</strong>.</li></ol>${subnetTask.mode === 'vlsm' ? `<p>VLSM: ${subnetTask.hosts} требуемых хостов + 2 служебных адреса = минимум ${subnetTask.hosts + 2}; ближайший достаточный размер блока — ${Math.pow(2, 32 - result.prefix)}, префикс — /${result.prefix}.</p>` : ''}</div>`;
+    container.innerHTML = `<div class="explanation-card"><h3>Разбор по шагам</h3><ol><li>Префикс <code>/${result.prefix}</code> соответствует маске <code dir="ltr">${highlightOctet(mask, significant)}</code>.</li><li><strong>Шаг считаем в ${significant + 1}-м октете</strong> маски. Шаг равен <code>256 − ${octets[significant]} = ${step}</code>.</li><li>В адресе <code dir="ltr">${highlightOctet(inputIp, significant)}</code> значение ${significant + 1}-го октета равно ${inputOctets[significant]}. Граница блока <code>floor(${inputOctets[significant]} ÷ ${step}) × ${step} = ${blockStart}</code>. Значит Network ID — <code dir="ltr">${result.network}</code>.</li><li>Размер блока — <code>${Math.pow(2, 32 - result.prefix)}</code> адресов. Последний адрес блока — <code dir="ltr">${result.broadcast}</code>; для обычных подсетей это broadcast.</li><li>Диапазон узлов: <code dir="ltr">${result.first}</code>–<code dir="ltr">${result.last}</code>, доступно адресов узлов: <strong>${result.hosts}</strong>.</li></ol>${subnetTask.mode === 'vlsm' ? `<p>VLSM: ${subnetTask.hosts} требуемых хостов + 2 служебных адреса = минимум ${subnetTask.hosts + 2}; ближайший достаточный размер блока — ${Math.pow(2, 32 - result.prefix)}, префикс — /${result.prefix}.</p>` : ''}</div>`;
     container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
   function checkSubnet() {
     if (!subnetTask) { makeSubnetTask('classic'); return; }
     const value = function (id) { return (byId(id)?.value || '').trim(); };
-    const addressMatches = function (id, expected) {
+    const addressMatches = function (id, expected, octetIndex) {
       const answer = value(id);
-      const octet = expected.split('.').pop();
+      const octet = expected.split('.')[octetIndex];
       return answer === octet || answer === expected;
     };
+    const octetIndex = subnetTask.mode === 'vlsm' ? 3 : answerOctetIndex(subnetTask.prefix);
     let correct;
     if (subnetTask.mode === 'vlsm') {
-      correct = Number(value('answer-prefix')) === subnetTask.requestedPrefix && Number(value('answer-step')) === subnetTask.requestedStep && addressMatches('answer-network', subnetTask.detail.network) && addressMatches('answer-broadcast', subnetTask.detail.broadcast) && addressMatches('answer-first', subnetTask.detail.first) && addressMatches('answer-last', subnetTask.detail.last);
+      correct = Number(value('answer-prefix')) === subnetTask.requestedPrefix && Number(value('answer-step')) === subnetTask.requestedStep && addressMatches('answer-network', subnetTask.detail.network, octetIndex) && addressMatches('answer-broadcast', subnetTask.detail.broadcast, octetIndex) && addressMatches('answer-first', subnetTask.detail.first, octetIndex) && addressMatches('answer-last', subnetTask.detail.last, octetIndex);
     } else {
-      correct = addressMatches('answer-network', subnetTask.detail.network) && addressMatches('answer-broadcast', subnetTask.detail.broadcast) && addressMatches('answer-first', subnetTask.detail.first) && addressMatches('answer-last', subnetTask.detail.last) && Number(value('answer-hosts')) === subnetTask.detail.hosts;
+      correct = addressMatches('answer-network', subnetTask.detail.network, octetIndex) && addressMatches('answer-broadcast', subnetTask.detail.broadcast, octetIndex) && addressMatches('answer-first', subnetTask.detail.first, octetIndex) && addressMatches('answer-last', subnetTask.detail.last, octetIndex) && Number(value('answer-hosts')) === subnetTask.detail.hosts;
     }
     const elapsed = Date.now() - subnetTask.start;
     state.subnetStats.attempted += 1;
